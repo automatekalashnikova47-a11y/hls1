@@ -6,8 +6,8 @@
     <meta name="description" content="Live match stream player" />
     <meta name="author" content="Stream47" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
+    <!-- Keep origin referrer so Adcash VAST & domain verification work inside embeds -->
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
     <!-- Dependencies -->
@@ -19,22 +19,17 @@
     <script src="https://cdn.plyr.io/3.7.8/plyr.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-    <!-- Adcash Library -->
-    <script id="aclib" type="text/javascript" src="//acscdn.com/script/aclib.js"></script>
-    <!-- Adcash Tag Script -->
-    <script type="text/javascript">
-      aclib.runVideoSlider({
-        zoneId: '12344258',
-      });
-    </script>
+    <!-- Google IMA SDK for Adcash In-Stream VAST Pre-Roll -->
+    <script src="https://imasdk.googleapis.com/js/sdkloader/ima3.js" async onerror="void 0"></script>
 
     <!-- Keyboard/Right-click Protection -->
     <script>
       document.addEventListener("contextmenu", e => e.preventDefault(), false);
       document.addEventListener("keydown", e => {
-        if (e.ctrlKey && e.shiftKey && (e.keyCode === 73 || e.keyCode === 74)) e.preventDefault();
-        if (e.ctrlKey && e.keyCode === 85) e.preventDefault();
-        if (e.keyCode === 123) e.preventDefault();
+        const key = (e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && e.shiftKey && (key === 'i' || key === 'j' || key === 'c')) e.preventDefault();
+        if ((e.ctrlKey || e.metaKey) && key === 'u') e.preventDefault();
+        if (e.key === 'F12') e.preventDefault();
       }, false);
     </script>
 
@@ -62,7 +57,7 @@
       .bg-grid {
         position: absolute;
         inset: 0;
-        background-image: 
+        background-image:
           linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
           linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
         background-size: 30px 30px;
@@ -104,8 +99,8 @@
         text-shadow: 0 0 20px rgba(255, 255, 255, 0.35), 0 0 35px rgba(77, 124, 255, 0.25);
         margin-bottom: clamp(10px, 2vh, 16px);
       }
-      .brand-title span { 
-        color: #3b82f6; 
+      .brand-title span {
+        color: #3b82f6;
         text-shadow: 0 0 20px rgba(59, 130, 246, 0.6), 0 0 40px rgba(59, 130, 246, 0.3);
       }
 
@@ -151,7 +146,7 @@
 
       /* ── ERROR SCREEN ── */
       #error-screen {
-        z-index: 60;
+        z-index: 120;
         background: var(--bg-dark);
       }
 
@@ -175,7 +170,7 @@
         font-size: clamp(10px, 1.5vw, 12px);
         color: var(--text-dim);
         text-align: center;
-        max-width: 280px;
+        max-width: 320px;
         line-height: 1.5;
         margin-bottom: 20px;
       }
@@ -200,7 +195,7 @@
         box-shadow: 0 6px 20px rgba(65, 105, 225, 0.35);
       }
 
-      /* ── PLAYER & WATERMARKS ── */
+      /* ── PLAYER & OVERLAYS ── */
       #player-wrap {
         width: 100%;
         height: 100%;
@@ -212,6 +207,65 @@
       .plyr { width: 100% !important; height: 100% !important; position: relative; font-weight: 600; }
       .plyr--video, .plyr__video-wrapper { height: 100% !important; }
       .plyr video { height: 100% !important; object-fit: contain; }
+
+      /* Click-to-Watch Overlay (Unlocks unmuted Adcash pre-roll on click) */
+      #start-overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 45;
+        border: none;
+        background: radial-gradient(circle at center, rgba(12, 16, 23, 0.85) 0%, rgba(7, 9, 14, 0.96) 100%);
+        color: #fff;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        cursor: pointer;
+      }
+      .start-brand {
+        font-family: 'Bebas Neue', sans-serif;
+        font-size: clamp(28px, 5vw, 40px);
+        letter-spacing: 4px;
+        line-height: 1;
+      }
+      .start-brand span { color: var(--brand-blue); }
+      .start-play-circle {
+        width: 66px;
+        height: 66px;
+        border-radius: 50%;
+        background: var(--brand-blue);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 0 25px var(--brand-blue-glow);
+        transition: transform 0.2s ease, background-color 0.2s ease;
+      }
+      #start-overlay:hover .start-play-circle {
+        transform: scale(1.08);
+        background-color: #5c85ff;
+      }
+      .start-play-circle svg {
+        width: 28px;
+        height: 28px;
+        margin-left: 3px;
+      }
+      .start-label {
+        font-family: 'Rajdhani', sans-serif;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 3px;
+        color: #cbd5e1;
+      }
+
+      /* VAST Ad Container (never moved after instantiation) */
+      #ad-container {
+        position: absolute;
+        inset: 0;
+        z-index: 110;
+        display: none;
+        background: #000;
+      }
 
       /* Watermark Top Left (Join) */
       #join-btn {
@@ -291,7 +345,13 @@
         opacity: 0.4;
         visibility: visible;
       }
-      .plyr--hide-controls #wm.visible { opacity: 0.2; }
+      #wm.visible.wm-active {
+        opacity: 0.5;
+      }
+      .plyr--hide-controls #wm.visible,
+      #wm.visible.wm-dim {
+        opacity: 0.2;
+      }
       .wm-rule { width: 22px; height: 1px; background: linear-gradient(90deg, transparent, var(--brand-blue)); }
       .wm-rule.r { background: linear-gradient(90deg, var(--brand-blue), transparent); }
       .wm-inner { display: flex; flex-direction: column; align-items: center; gap: 1px; }
@@ -299,8 +359,8 @@
       .wm-name span { color: var(--brand-blue); }
       .wm-url { font-size: 8px; font-weight: 700; letter-spacing: 2px; color: rgba(255,255,255,0.6); text-transform: uppercase; }
 
-      /* Hidden helper utility class */
-      .hidden { display: none !important; }
+      /* Scoped utility class so .screen.hidden keeps its fade transition */
+      .is-hidden { display: none !important; }
     </style>
   </head>
   <body>
@@ -309,7 +369,7 @@
     <div class="bg-grid"></div>
 
     <!-- LOADER SCREEN -->
-    <div id="loader-screen" class="screen">
+    <div id="loader-screen" class="screen hidden">
       <h1 class="brand-title">STREAM<span>47</span></h1>
       <div class="dots-container">
         <div class="dot"></div>
@@ -332,17 +392,29 @@
 
     <!-- PLAYER WRAPPER -->
     <div id="player-wrap">
-      <a id="join-btn" href="https://whatsapp.com/channel/0029VbBcvbn9WtC1onDirp09" target="_blank">JOIN US</a>
+      <a id="join-btn" href="https://whatsapp.com/channel/0029VbBcvbn9WtC1onDirp09" target="_blank" rel="noopener noreferrer">JOIN US</a>
 
       <!-- CUSTOM FULLSCREEN BUTTON -->
-      <button id="custom-fs-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+      <button id="custom-fs-btn" type="button" onclick="toggleFullscreen()" title="Toggle Fullscreen">
         <svg class="fs-icon-enter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>
         </svg>
-        <svg class="fs-icon-exit hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <svg class="fs-icon-exit is-hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 14h6v6m10-6h-6v6M4 10h6V4m10 6h-6V4"/>
         </svg>
       </button>
+
+      <!-- CLICK-TO-WATCH OVERLAY -->
+      <button id="start-overlay" type="button" aria-label="Play Live Stream">
+        <div class="start-brand">STREAM<span>47</span></div>
+        <span class="start-play-circle">
+          <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+        </span>
+        <span class="start-label">CLICK TO WATCH LIVE</span>
+      </button>
+
+      <!-- ADCASH VAST PRE-ROLL CONTAINER -->
+      <div id="ad-container"></div>
 
       <video id="player" controls playsinline webkit-playsinline x5-playsinline x5-video-player-type="h5" x5-video-player-fullscreen="true"></video>
     </div>
@@ -358,47 +430,132 @@
     </div>
 
     <script>
-      (function(){
+      (function () {
+        // ============================================================
+        // PASTE YOUR ADCASH IN-STREAM VIDEO VAST TAG URL BELOW
+        // Example: 'https://youradexchange.com/video/select.php?r=1234567'
+        // ============================================================
+        const VAST_TAG_URL = 'PASTE_YOUR_ADCASH_VAST_TAG_URL_HERE';
+
         let hls = null;
         let plyr = null;
         let hardTimeout = null;
         let retryCount = 0;
+        let lastMediaRecovery = 0;
         let wmTimer = null;
+        let tokenForwardingEnabled = false;
+        let adsManager = null;
+        let adsLoader = null;
+        let adDisplayContainer = null;
+        let streamStarted = false;
+        let adAttempted = false;
         const MAX_RETRIES = 3;
 
-        const params = new URLSearchParams(window.location.search);
-        const DIRECT_SRC = params.get('url') || params.get('stream') || params.get('get') || params.get('src') || '';
-
         const video = document.getElementById('player');
+        const playerWrap = document.getElementById('player-wrap');
         const loaderScreen = document.getElementById('loader-screen');
         const errorScreen = document.getElementById('error-screen');
         const statusText = document.getElementById('status-text');
         const wm = document.getElementById('wm');
+        const joinBtn = document.getElementById('join-btn');
         const customFsBtn = document.getElementById('custom-fs-btn');
+        const adContainer = document.getElementById('ad-container');
+        const startOverlay = document.getElementById('start-overlay');
 
-        // Robust Fullscreen Switch
-        window.toggleFullscreen = function() {
-          const wrapper = document.getElementById('player-wrap');
-          const isFS = document.fullscreenElement || 
-                       document.webkitFullscreenElement || 
-                       document.mozFullScreenElement || 
-                       document.msFullscreenElement;
+        // Supports encoded URLs, raw unencoded URLs with '?'/'&', and separate signature query params
+        function extractStreamUrl() {
+          const search = window.location.search;
+          if (!search) return '';
 
-          if (!isFS) {
-            if (wrapper.requestFullscreen) {
-              wrapper.requestFullscreen();
-            } else if (wrapper.webkitRequestFullscreen) {
-              wrapper.webkitRequestFullscreen();
-            } else if (wrapper.mozRequestFullScreen) {
-              wrapper.mozRequestFullScreen();
-            } else if (wrapper.msRequestFullscreen) {
-              wrapper.msRequestFullscreen();
+          const params = new URLSearchParams(search);
+          const keys = ['url', 'stream', 'get', 'src'];
+          const ignoredKeys = new Set([
+            'm', 'fbclid', 'gclid', 'igshid', 'mc_cid', 'mc_eid'
+          ]);
+          const isIgnoredParam = k => ignoredKeys.has(k.toLowerCase()) || /^utm_/i.test(k);
+
+          for (const key of keys) {
+            const match = search.match(new RegExp('(?:^|[?&])' + key + '=([^]*)', 'i'));
+            if (match && match[1]) {
+              const rawVal = match[1];
+
+              if (/^(?:https?%3A|%2F%2F)/i.test(rawVal)) {
+                let baseUrl = (params.get(key) || '').trim();
+                const extra = [];
+                const rawParts = search.replace(/^\?/, '').split('&');
+                let skippedMain = false;
+
+                for (const part of rawParts) {
+                  if (!part) continue;
+                  const eqIdx = part.indexOf('=');
+                  const rawKey = eqIdx === -1 ? part : part.slice(0, eqIdx);
+                  let decodedKey = rawKey;
+                  try { decodedKey = decodeURIComponent(rawKey); } catch (e) {}
+
+                  if (!skippedMain && decodedKey.toLowerCase() === key.toLowerCase()) {
+                    skippedMain = true;
+                    continue;
+                  }
+                  if (!isIgnoredParam(decodedKey)) {
+                    extra.push(part);
+                  }
+                }
+
+                if (extra.length) {
+                  baseUrl += (baseUrl.includes('?') ? '&' : '?') + extra.join('&');
+                }
+                return baseUrl;
+              }
+
+              if (/^(?:https?:)?\/\//i.test(rawVal)) {
+                let cleaned = rawVal
+                  .replace(/(?:&(?:m=[01]|fbclid=[^&]*|gclid=[^&]*|igshid=[^&]*|mc_cid=[^&]*|mc_eid=[^&]*|utm_[^=]*=[^&]*))+$/i, '')
+                  .trim();
+
+                if (!cleaned.includes('?') && cleaned.includes('&')) {
+                  const idx = cleaned.indexOf('&');
+                  cleaned = cleaned.slice(0, idx) + '?' + cleaned.slice(idx + 1);
+                }
+                return cleaned;
+              }
+            }
+          }
+
+          for (const key of keys) {
+            const val = params.get(key);
+            if (val) return val.trim();
+          }
+          return '';
+        }
+
+        function getFullscreenElement() {
+          return (
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement ||
+            null
+          );
+        }
+
+        window.toggleFullscreen = function () {
+          // Use playerWrap so both the VAST ad container and Plyr stay inside fullscreen
+          const target = playerWrap;
+          if (!getFullscreenElement()) {
+            if (target.requestFullscreen) {
+              target.requestFullscreen().catch(() => {});
+            } else if (target.webkitRequestFullscreen) {
+              target.webkitRequestFullscreen();
+            } else if (target.mozRequestFullScreen) {
+              target.mozRequestFullScreen();
+            } else if (target.msRequestFullscreen) {
+              target.msRequestFullscreen();
             } else if (video.webkitEnterFullscreen) {
               video.webkitEnterFullscreen();
             }
           } else {
             if (document.exitFullscreen) {
-              document.exitFullscreen();
+              document.exitFullscreen().catch(() => {});
             } else if (document.webkitExitFullscreen) {
               document.webkitExitFullscreen();
             } else if (document.mozCancelFullScreen) {
@@ -409,93 +566,256 @@
           }
         };
 
-        function updateFullscreenIcons() {
-          const enterIcon = customFsBtn.querySelector('.fs-icon-enter');
-          const exitIcon = customFsBtn.querySelector('.fs-icon-exit');
-          const isFS = document.fullscreenElement || 
-                       document.webkitFullscreenElement || 
-                       document.mozFullScreenElement || 
-                       document.msFullscreenElement;
-
-          if (isFS) {
-            enterIcon.classList.add('hidden');
-            exitIcon.classList.remove('hidden');
-          } else {
-            enterIcon.classList.remove('hidden');
-            exitIcon.classList.add('hidden');
-          }
+        function lockLandscape() {
+          try {
+            const scr = screen.orientation || screen.msOrientation;
+            if (scr && scr.lock) scr.lock('landscape').catch(() => {});
+          } catch (e) {}
         }
 
-        document.addEventListener('fullscreenchange', updateFullscreenIcons);
-        document.addEventListener('webkitfullscreenchange', updateFullscreenIcons);
-        document.addEventListener('mozfullscreenchange', updateFullscreenIcons);
-        document.addEventListener('MSFullscreenChange', updateFullscreenIcons);
+        function unlockOrientation() {
+          try {
+            const scr = screen.orientation || screen.msOrientation;
+            if (scr && scr.unlock) scr.unlock();
+          } catch (e) {}
+        }
+
+        function resizeAdToContainer() {
+          if (!adsManager || !window.google || !google.ima) return;
+          const w = adContainer.clientWidth || playerWrap.clientWidth || window.innerWidth;
+          const h = adContainer.clientHeight || playerWrap.clientHeight || window.innerHeight;
+          const mode = getFullscreenElement()
+            ? google.ima.ViewMode.FULLSCREEN
+            : google.ima.ViewMode.NORMAL;
+          try { adsManager.resize(w, h, mode); } catch (e) {}
+        }
+
+        function handleFullscreenChange() {
+          const enterIcon = customFsBtn.querySelector('.fs-icon-enter');
+          const exitIcon = customFsBtn.querySelector('.fs-icon-exit');
+          const isFS = Boolean(getFullscreenElement());
+
+          enterIcon.classList.toggle('is-hidden', isFS);
+          exitIcon.classList.toggle('is-hidden', !isFS);
+
+          if (isFS) lockLandscape();
+          else unlockOrientation();
+
+          resizeAdToContainer();
+        }
+
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+        document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+        document.addEventListener('MSFullscreenChange', handleFullscreenChange);
+        window.addEventListener('resize', resizeAdToContainer);
+        video.addEventListener('webkitbeginfullscreen', lockLandscape);
+        video.addEventListener('webkitendfullscreen', () => {
+          unlockOrientation();
+          handleFullscreenChange();
+        });
+
+        document.addEventListener('keydown', e => {
+          if (e.key && e.key.toLowerCase() === 'f' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            toggleFullscreen();
+          }
+        });
+
+        function mountOverlays() {
+          const p = document.querySelector('.plyr');
+          if (!p) return;
+          p.style.position = 'relative';
+          if (!p.contains(joinBtn)) p.appendChild(joinBtn);
+          if (!p.contains(customFsBtn)) p.appendChild(customFsBtn);
+          if (!p.contains(wm)) p.appendChild(wm);
+        }
+
+        function unmountOverlays() {
+          if (!playerWrap.contains(joinBtn)) playerWrap.appendChild(joinBtn);
+          if (!playerWrap.contains(customFsBtn)) playerWrap.appendChild(customFsBtn);
+          if (!document.body.contains(wm)) document.body.appendChild(wm);
+        }
 
         function showLoader(msg) {
           errorScreen.classList.add('hidden');
           loaderScreen.classList.remove('hidden');
-          wm.classList.remove('visible'); // Keep watermark hidden while loading
-          if(msg) statusText.textContent = msg;
+          wm.classList.remove('visible', 'wm-active', 'wm-dim');
+          if (msg) statusText.textContent = msg;
+        }
+
+        function startHardTimeout(ms) {
+          clearTimeout(hardTimeout);
+          hardTimeout = setTimeout(() => {
+            triggerError('Connection timed out. Check if the stream URL is valid, CORS is allowed, and the .m3u8 is reachable.');
+          }, ms);
+        }
+
+        function cleanupAds() {
+          if (adsManager) {
+            try { adsManager.destroy(); } catch (e) {}
+            adsManager = null;
+          }
+          if (adsLoader) {
+            try { adsLoader.destroy(); } catch (e) {}
+            adsLoader = null;
+          }
+          adContainer.style.display = 'none';
+          adContainer.innerHTML = '';
         }
 
         function triggerError(msg) {
           clearTimeout(hardTimeout);
+          clearTimeout(wmTimer);
+          cleanupAds();
+          startOverlay.classList.add('is-hidden');
           loaderScreen.classList.add('hidden');
           errorScreen.classList.remove('hidden');
-          wm.classList.remove('visible'); // Hide watermark on error
+          wm.classList.remove('visible', 'wm-active', 'wm-dim');
           if (msg) document.getElementById('error-desc').textContent = msg;
           if (hls) { hls.destroy(); hls = null; }
-          if (plyr) { plyr.destroy(); plyr = null; }
-        }
-
-        function mountWm(){
-          const p = document.querySelector('.plyr');
-          if (p && !p.contains(wm)) { p.style.position = 'relative'; p.appendChild(wm); }
+          if (plyr) {
+            unmountOverlays();
+            plyr.destroy();
+            plyr = null;
+          }
         }
 
         function onVideoReadyToPlay() {
           clearTimeout(hardTimeout);
           loaderScreen.classList.add('hidden');
           errorScreen.classList.add('hidden');
-          mountWm();
-          wm.classList.add('visible'); // Show watermark ONLY after stream has loaded
+          mountOverlays();
+          wm.classList.add('visible');
         }
 
-        if (!DIRECT_SRC) {
+        const rawSrc = extractStreamUrl();
+
+        if (!rawSrc) {
           triggerError('No stream URL provided. Add ?url=<m3u8-link> to the page URL.');
           return;
         }
 
-        hardTimeout = setTimeout(() => {
-          triggerError('Connection timed out. Check if the stream URL is valid, CORS is allowed, and the .m3u8 is reachable.');
-        }, 15000);
-
-        function lockLandscape(){
-          try {
-            const scr = screen.orientation || screen.msOrientation;
-            if (scr && scr.lock) scr.lock('landscape').catch(()=>{});
-          } catch(e) {}
+        let parsedUrl;
+        try {
+          parsedUrl = new URL(rawSrc, window.location.href);
+        } catch (e) {
+          triggerError('Invalid stream URL format.');
+          return;
         }
-        function unlockOrientation(){
-          try {
-            const scr = screen.orientation || screen.msOrientation;
-            if (scr && scr.unlock) scr.unlock();
-          } catch(e) {}
-        }
-        document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) lockLandscape(); else unlockOrientation(); });
-        video.addEventListener('webkitbeginfullscreen', lockLandscape);
-        video.addEventListener('webkitendfullscreen', unlockOrientation);
 
-        video.addEventListener('playing', onVideoReadyToPlay);
+        if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'blob:') {
+          triggerError('Unsupported stream URL protocol.');
+          return;
+        }
+
+        if (window.location.protocol === 'https:' && parsedUrl.protocol === 'http:') {
+          triggerError('Blocked Mixed Content: An http:// stream cannot be loaded on an https:// page.');
+          return;
+        }
+
+        const DIRECT_SRC = rawSrc.startsWith('//') ? parsedUrl.href : rawSrc;
+        const masterOrigin = parsedUrl.origin;
+        const masterSearch = parsedUrl.search;
+
+        video.addEventListener('playing', () => {
+          retryCount = 0;
+          onVideoReadyToPlay();
+          resetWm();
+        });
         video.addEventListener('canplay', onVideoReadyToPlay);
         video.addEventListener('loadedmetadata', onVideoReadyToPlay);
 
-        function initPlayer(srcUrl) {
-          if (!Hls.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
-            video.src = srcUrl;
-            plyr = new Plyr(video, { controls: ['play-large','play','progress','current-time','mute','volume'] });
+        function createTokenLoader() {
+          const DefaultLoader = Hls.DefaultConfig.loader;
+          return function TokenLoader(config) {
+            const loader = new DefaultLoader(config);
+            Object.defineProperties(this, {
+              stats: { get: () => loader.stats },
+              context: { get: () => loader.context }
+            });
+            this.abort = () => loader.abort();
+            this.destroy = () => loader.destroy();
+            this.load = (context, cfg, callbacks) => {
+              if (tokenForwardingEnabled && masterSearch && context && context.url) {
+                try {
+                  const reqUrl = new URL(context.url, DIRECT_SRC);
+                  if (reqUrl.origin === masterOrigin && !reqUrl.search) {
+                    reqUrl.search = masterSearch;
+                    context.url = reqUrl.toString();
+                  }
+                } catch (e) {}
+              }
+              loader.load(context, cfg, callbacks);
+            };
+          };
+        }
 
-            video.play().catch(()=>{});
+        function createPlyr(uniqueQualities) {
+          if (plyr) return;
+
+          const plyrConfig = {
+            controls: [
+              'play-large',
+              'play',
+              'progress',
+              'current-time',
+              'mute',
+              'volume',
+              uniqueQualities.length > 1 ? 'settings' : ''
+            ].filter(Boolean),
+            fullscreen: { enabled: false }
+          };
+
+          if (uniqueQualities.length > 1) {
+            plyrConfig.settings = ['quality'];
+            plyrConfig.i18n = { qualityLabel: { 0: 'Auto' } };
+            plyrConfig.quality = {
+              default: 0,
+              options: [0, ...uniqueQualities],
+              forced: true,
+              onChange: q => {
+                if (!hls) return;
+                if (q === 0) {
+                  hls.currentLevel = -1;
+                  return;
+                }
+                let bestIdx = -1;
+                let bestBitrate = -1;
+                hls.levels.forEach((lvl, idx) => {
+                  if (lvl.height === q && (lvl.bitrate || 0) >= bestBitrate) {
+                    bestBitrate = lvl.bitrate || 0;
+                    bestIdx = idx;
+                  }
+                });
+                if (bestIdx !== -1) hls.currentLevel = bestIdx;
+              }
+            };
+          }
+
+          plyr = new Plyr(video, plyrConfig);
+          mountOverlays();
+
+          const plyrEl = document.querySelector('.plyr');
+          if (plyrEl) {
+            plyrEl.addEventListener('dblclick', e => {
+              if (!e.target.closest('.plyr__controls') && !e.target.closest('#join-btn') && !e.target.closest('#custom-fs-btn')) {
+                toggleFullscreen();
+              }
+            });
+          }
+        }
+
+        function initPlayer(srcUrl) {
+          // Clear any temporary src set by IMA on mobile browsers before attaching HLS
+          if (adAttempted && video.getAttribute('src')) {
+            video.removeAttribute('src');
+            video.load();
+          }
+
+          if (!Hls.isSupported() && video.canPlayType('application/vnd.apple.mpegurl')) {
+            createPlyr([]);
+            video.src = srcUrl;
+            video.play().catch(() => {});
             video.addEventListener('error', () => triggerError('Native playback failed. The stream might be offline or unsupported.'));
             return;
           }
@@ -506,79 +826,184 @@
           }
 
           hls = new Hls({
+            loader: createTokenLoader(),
             maxBufferLength: 30,
             maxMaxBufferLength: 60,
-            liveSyncDuration: 8,
-            liveMaxLatencyDuration: 15,
+            backBufferLength: 60,
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 10,
             enableWorker: true,
             lowLatencyMode: false,
           });
 
-          hls.loadSource(srcUrl);
-          hls.attachMedia(video);
-
           hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
-            const qualities = data.levels.map(l => l.height).filter(h => h > 0).sort((a,b)=>b-a);
+            const qualities = data.levels.map(l => l.height).filter(h => h > 0).sort((a, b) => b - a);
             const uniqueQualities = [...new Set(qualities)];
-
-            plyr = new Plyr(video, {
-              controls: ['play-large','play','progress','current-time','mute','volume', uniqueQualities.length > 1 ? 'settings' : ''].filter(Boolean),
-              settings: ['quality'],
-              quality: {
-                default: uniqueQualities[0] || 'default',
-                options: uniqueQualities,
-                forced: true,
-                onChange: q => {
-                  const bestIdx = hls.levels.findIndex(l => l.height === q);
-                  if (bestIdx !== -1) hls.currentLevel = bestIdx;
-                }
-              }
-            });
-
-            video.play().catch(()=>{});
+            createPlyr(uniqueQualities);
+            video.play().catch(() => {});
           });
 
           hls.on(Hls.Events.ERROR, (event, data) => {
-            if (data.fatal) {
-              switch (data.type) {
-                case Hls.ErrorTypes.NETWORK_ERROR:
-                  if (retryCount < MAX_RETRIES) {
-                    retryCount++;
-                    statusText.textContent = `RECONNECTING... (${retryCount}/${MAX_RETRIES})`;
-                    showLoader();
-                    hls.startLoad();
-                  } else {
-                    triggerError('Network Error: Maximum retries reached. The stream is currently offline or unreachable due to CORS.');
-                  }
-                  break;
-                case Hls.ErrorTypes.MEDIA_ERROR:
-                  if (retryCount < MAX_RETRIES) {
-                    retryCount++;
-                    hls.recoverMediaError();
-                  } else {
-                    triggerError('Media Error: Stream decoding failed repeatedly.');
-                  }
-                  break;
-                default:
-                  triggerError('Stream Error: An unrecoverable error occurred while attempting to parse the manifest.');
-                  break;
+            if (!data.fatal) return;
+
+            switch (data.type) {
+              case Hls.ErrorTypes.NETWORK_ERROR: {
+                const httpCode = data.response && data.response.code;
+
+                if ((httpCode === 401 || httpCode === 403) && masterSearch && !tokenForwardingEnabled) {
+                  tokenForwardingEnabled = true;
+                  showLoader('AUTHORIZING STREAM...');
+                  startHardTimeout(15000);
+                  hls.startLoad();
+                  return;
+                }
+
+                if (retryCount < MAX_RETRIES) {
+                  retryCount++;
+                  showLoader(`RECONNECTING... (${retryCount}/${MAX_RETRIES})`);
+                  startHardTimeout(15000);
+                  hls.startLoad();
+                } else {
+                  triggerError(
+                    httpCode
+                      ? `Network Error (HTTP ${httpCode}): Stream rejected the request or expired.`
+                      : 'Network Error: Maximum retries reached. The stream is currently offline or unreachable due to CORS.'
+                  );
+                }
+                break;
               }
+
+              case Hls.ErrorTypes.MEDIA_ERROR:
+                if (retryCount < MAX_RETRIES) {
+                  const now = Date.now();
+                  if (now - lastMediaRecovery > 2000) {
+                    lastMediaRecovery = now;
+                    retryCount++;
+                    if (retryCount === 2) hls.swapAudioCodec();
+                    hls.recoverMediaError();
+                  }
+                } else {
+                  triggerError('Media Error: Stream decoding failed repeatedly.');
+                }
+                break;
+
+              default:
+                triggerError('Stream Error: An unrecoverable error occurred while attempting to parse the manifest.');
+                break;
             }
           });
+
+          hls.loadSource(srcUrl);
+          hls.attachMedia(video);
         }
 
         function resetWm() {
           if (!wm.classList.contains('visible')) return;
-          wm.style.opacity = '0.5';
+          wm.classList.remove('wm-dim');
+          wm.classList.add('wm-active');
           clearTimeout(wmTimer);
-          wmTimer = setTimeout(() => { if (!video.paused) wm.style.opacity = '0.2'; }, 3000);
+          wmTimer = setTimeout(() => {
+            if (!video.paused) {
+              wm.classList.remove('wm-active');
+              wm.classList.add('wm-dim');
+            }
+          }, 3000);
         }
-        video.addEventListener('play', resetWm);
-        video.addEventListener('pause', () => { if (wm.classList.contains('visible')) wm.style.opacity = '0.5'; });
-        document.addEventListener('mousemove', resetWm);
-        document.addEventListener('touchstart', resetWm);
 
-        initPlayer(DIRECT_SRC);
+        video.addEventListener('play', resetWm);
+        video.addEventListener('pause', () => {
+          if (wm.classList.contains('visible')) {
+            clearTimeout(wmTimer);
+            wm.classList.remove('wm-dim');
+            wm.classList.add('wm-active');
+          }
+        });
+        document.addEventListener('mousemove', resetWm);
+        document.addEventListener('touchstart', resetWm, { passive: true });
+
+        function startMainStream() {
+          if (streamStarted) return;
+          streamStarted = true;
+          startOverlay.classList.add('is-hidden');
+          showLoader('ESTABLISHING CONNECTION...');
+          startHardTimeout(15000);
+          initPlayer(DIRECT_SRC);
+        }
+
+        function playPreRollThenStream() {
+          startOverlay.classList.add('is-hidden');
+
+          // Fallback directly to the stream if no VAST tag is set or an adblocker blocked IMA
+          if (!VAST_TAG_URL || VAST_TAG_URL.includes('PASTE_YOUR_') || !window.google || !google.ima) {
+            startMainStream();
+            return;
+          }
+
+          adAttempted = true;
+          clearTimeout(hardTimeout);
+          loaderScreen.classList.add('hidden');
+          adContainer.style.display = 'block';
+
+          let adFinished = false;
+          const finishAd = () => {
+            if (adFinished) return;
+            adFinished = true;
+            clearTimeout(adSafetyTimer);
+            cleanupAds();
+            startMainStream();
+          };
+
+          // Safety timeout so a slow/empty VAST response never blocks the match
+          const adSafetyTimer = setTimeout(finishAd, 7000);
+
+          try {
+            adDisplayContainer = new google.ima.AdDisplayContainer(adContainer, video);
+            adDisplayContainer.initialize();
+
+            adsLoader = new google.ima.AdsLoader(adDisplayContainer);
+
+            adsLoader.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED, evt => {
+              clearTimeout(adSafetyTimer);
+              try {
+                const adsRenderingSettings = new google.ima.AdsRenderingSettings();
+                adsRenderingSettings.restoreCustomPlaybackStateOnAdBreakComplete = true;
+
+                adsManager = evt.getAdsManager(video, adsRenderingSettings);
+                adsManager.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, finishAd);
+                adsManager.addEventListener(google.ima.AdEvent.Type.CONTENT_RESUME_REQUESTED, finishAd);
+                adsManager.addEventListener(google.ima.AdEvent.Type.ALL_ADS_COMPLETED, finishAd);
+
+                const w = adContainer.clientWidth || playerWrap.clientWidth || 640;
+                const h = adContainer.clientHeight || playerWrap.clientHeight || 360;
+                const mode = getFullscreenElement()
+                  ? google.ima.ViewMode.FULLSCREEN
+                  : google.ima.ViewMode.NORMAL;
+
+                adsManager.init(w, h, mode);
+                adsManager.start();
+              } catch (e) {
+                finishAd();
+              }
+            });
+
+            adsLoader.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR, finishAd);
+
+            const w = adContainer.clientWidth || playerWrap.clientWidth || 640;
+            const h = adContainer.clientHeight || playerWrap.clientHeight || 360;
+            const adsRequest = new google.ima.AdsRequest();
+            adsRequest.adTagUrl = VAST_TAG_URL;
+            adsRequest.linearAdSlotWidth = w;
+            adsRequest.linearAdSlotHeight = h;
+            adsRequest.nonLinearAdSlotWidth = w;
+            adsRequest.nonLinearAdSlotHeight = Math.round(h / 3);
+            adsLoader.requestAds(adsRequest);
+          } catch (e) {
+            finishAd();
+          }
+        }
+
+        // Wait for first user click so browsers allow unmuted Adcash pre-roll ads
+        startOverlay.addEventListener('click', playPreRollThenStream, { once: true });
       })();
     </script>
   </body>
