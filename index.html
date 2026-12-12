@@ -325,16 +325,20 @@
         pointer-events: none;
       }
 
-      /* Watermark Bottom Center - Hidden until main stream loads */
+      /* Watermark Bottom Center - Fixed single-line centering for all iframe widths */
       #wm {
         position: absolute;
-        bottom: 48px;
+        bottom: clamp(38px, 12%, 50px);
         left: 50%;
         transform: translateX(-50%);
+        width: max-content;
+        max-width: 92%;
+        white-space: nowrap;
         z-index: 102;
         pointer-events: none;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
         opacity: 0;
         visibility: hidden;
@@ -351,12 +355,37 @@
       #wm.visible.wm-dim {
         opacity: 0.2;
       }
-      .wm-rule { width: 22px; height: 1px; background: linear-gradient(90deg, transparent, var(--brand-blue)); }
+      .wm-rule {
+        flex-shrink: 0;
+        width: 22px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, var(--brand-blue));
+      }
       .wm-rule.r { background: linear-gradient(90deg, var(--brand-blue), transparent); }
-      .wm-inner { display: flex; flex-direction: column; align-items: center; gap: 1px; }
-      .wm-name { font-family: 'Bebas Neue', sans-serif; font-size: 13px; letter-spacing: 3px; color: #fff; text-shadow: 0 2px 8px #000; }
+      .wm-inner {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        gap: 1px;
+      }
+      .wm-name {
+        font-family: 'Bebas Neue', sans-serif;
+        font-size: 13px;
+        letter-spacing: 3px;
+        line-height: 1;
+        color: #fff;
+        text-shadow: 0 2px 8px #000;
+      }
       .wm-name span { color: var(--brand-blue); }
-      .wm-url { font-size: 8px; font-weight: 700; letter-spacing: 2px; color: rgba(255,255,255,0.6); text-transform: uppercase; }
+      .wm-url {
+        font-size: 8px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        white-space: nowrap;
+        color: rgba(255,255,255,0.6);
+        text-transform: uppercase;
+      }
 
       /* Scoped utility class so .screen.hidden keeps its fade transition */
       .is-hidden { display: none !important; }
@@ -433,15 +462,16 @@
         // ============================================================
         // 1. PASTE YOUR ADCASH IN-STREAM VIDEO VAST TAG URL BELOW
         // ============================================================
-        const VAST_TAG_URL = 'https://youradexchange.com/video/select.php?r=12549718';
+        const VAST_TAG_URL = 'PASTE_YOUR_ADCASH_VAST_TAG_URL_HERE';
 
         // ============================================================
         // 2. ADD YOUR OWN SITE DOMAINS ALLOWED TO EMBED THIS PLAYER
         // ============================================================
         const ALLOWED_EMBED_HOSTS = [
           'automatekalashnikova47-a11y.github.io',
-          'fortea-7.blogspot.com',
-          'stream-47.blogspot.com'
+          'stream-47.blogspot.com',
+          'your-second-site.com',
+          'www.your-second-site.com'
         ];
         // Set to false if this player should ONLY work inside your websites
         const ALLOW_DIRECT_ACCESS = true;
@@ -471,6 +501,15 @@
         const adContainer = document.getElementById('ad-container');
         const startOverlay = document.getElementById('start-overlay');
 
+        function normalizeHost(entry) {
+          const s = (entry || '').trim().toLowerCase();
+          try {
+            return s.includes('://') ? new URL(s).hostname : s.split('/')[0].split(':')[0];
+          } catch (e) {
+            return s;
+          }
+        }
+
         function isAllowedEmbed() {
           let isFramed = false;
           try { isFramed = window.self !== window.top; } catch (e) { isFramed = true; }
@@ -480,8 +519,8 @@
             try {
               const host = new URL(urlStr).hostname.toLowerCase();
               return ALLOWED_EMBED_HOSTS.some(h => {
-                const clean = h.toLowerCase();
-                return host === clean || host.endsWith('.' + clean);
+                const clean = normalizeHost(h);
+                return clean && (host === clean || host.endsWith('.' + clean));
               });
             } catch (e) {
               return false;
@@ -727,7 +766,6 @@
           wm.classList.add('visible');
         }
 
-        // Enforce embed hotlink check before loading anything
         if (!isAllowedEmbed()) {
           triggerError('Unauthorized embed. Please watch on our official website.');
           return;
