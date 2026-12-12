@@ -6,7 +6,6 @@
     <meta name="description" content="Live match stream player" />
     <meta name="author" content="Stream47" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no" />
-    <!-- Keep origin referrer so Adcash VAST & domain verification work inside embeds -->
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
 
@@ -258,7 +257,7 @@
         color: #cbd5e1;
       }
 
-      /* VAST Ad Container - MUST stay transparent so underlying video element is visible on mobile/iOS */
+      /* VAST Ad Container (transparent so video behind it is never covered) */
       #ad-container {
         position: absolute;
         inset: 0;
@@ -326,7 +325,7 @@
         pointer-events: none;
       }
 
-      /* Watermark Bottom Center - Default hidden until stream loads */
+      /* Watermark Bottom Center - Hidden until main stream loads */
       #wm {
         position: absolute;
         bottom: 48px;
@@ -418,7 +417,7 @@
 
       <video id="player" playsinline webkit-playsinline x5-playsinline x5-video-player-type="h5" x5-video-player-fullscreen="true"></video>
 
-      <!-- WATERMARK (kept inside #player-wrap below #ad-container) -->
+      <!-- WATERMARK (inside #player-wrap, below #ad-container) -->
       <div id="wm">
         <div class="wm-rule"></div>
         <div class="wm-inner">
@@ -432,10 +431,20 @@
     <script>
       (function () {
         // ============================================================
-        // PASTE YOUR ADCASH IN-STREAM VIDEO VAST TAG URL BELOW
-        // Example: 'https://youradexchange.com/video/select.php?r=1234567'
+        // 1. PASTE YOUR ADCASH IN-STREAM VIDEO VAST TAG URL BELOW
         // ============================================================
-        const VAST_TAG_URL = 'https://youradexchange.com/video/select.php?r=12549718';
+        const VAST_TAG_URL = 'PASTE_YOUR_ADCASH_VAST_TAG_URL_HERE';
+
+        // ============================================================
+        // 2. ADD YOUR OWN SITE DOMAINS ALLOWED TO EMBED THIS PLAYER
+        // ============================================================
+        const ALLOWED_EMBED_HOSTS = [
+          'your-second-site.com',
+          'fortea-7.blogspot.com',
+          'stream-47.blogspot.com'
+        ];
+        // Set to false if this player should ONLY work inside your websites
+        const ALLOW_DIRECT_ACCESS = false;
 
         let hls = null;
         let plyr = null;
@@ -461,6 +470,36 @@
         const customFsBtn = document.getElementById('custom-fs-btn');
         const adContainer = document.getElementById('ad-container');
         const startOverlay = document.getElementById('start-overlay');
+
+        function isAllowedEmbed() {
+          let isFramed = false;
+          try { isFramed = window.self !== window.top; } catch (e) { isFramed = true; }
+          if (!isFramed) return ALLOW_DIRECT_ACCESS;
+
+          const matchesHost = urlStr => {
+            try {
+              const host = new URL(urlStr).hostname.toLowerCase();
+              return ALLOWED_EMBED_HOSTS.some(h => {
+                const clean = h.toLowerCase();
+                return host === clean || host.endsWith('.' + clean);
+              });
+            } catch (e) {
+              return false;
+            }
+          };
+
+          // Chrome, Edge, Safari (cannot be bypassed by referrerpolicy="no-referrer")
+          if (window.location.ancestorOrigins && window.location.ancestorOrigins.length > 0) {
+            return Array.from(window.location.ancestorOrigins).every(matchesHost);
+          }
+
+          // Firefox fallback (uses referrerpolicy="strict-origin-when-cross-origin" on your iframe)
+          if (document.referrer) {
+            return matchesHost(document.referrer);
+          }
+
+          return false;
+        }
 
         // Supports encoded URLs, raw unencoded URLs with '?'/'&', and separate signature query params
         function extractStreamUrl() {
@@ -680,13 +719,18 @@
         }
 
         function onVideoReadyToPlay() {
-          // Do not hide loader or show watermark while pre-roll ad is playing on <video>
           if (!streamStarted) return;
           clearTimeout(hardTimeout);
           loaderScreen.classList.add('hidden');
           errorScreen.classList.add('hidden');
           mountOverlays();
           wm.classList.add('visible');
+        }
+
+        // Enforce embed hotlink check before loading anything
+        if (!isAllowedEmbed()) {
+          triggerError('Unauthorized embed. Please watch on our official website.');
+          return;
         }
 
         const rawSrc = extractStreamUrl();
@@ -808,7 +852,6 @@
         }
 
         function initPlayer(srcUrl) {
-          // Reset any temporary src set by IMA on mobile before attaching HLS
           if (adAttempted && video.getAttribute('src')) {
             video.removeAttribute('src');
             video.load();
@@ -959,11 +1002,9 @@
             startMainStream();
           };
 
-          // Safety timeout if VAST XML takes too long
           const adSafetyTimer = setTimeout(finishAd, 7000);
 
           try {
-            // Required on iOS 10+ so skippable pre-roll ads render inline in IMA's own player
             if (google.ima.settings && typeof google.ima.settings.setDisableCustomPlaybackForIOS10Plus === 'function') {
               google.ima.settings.setDisableCustomPlaybackForIOS10Plus(true);
             }
@@ -987,7 +1028,6 @@
                   clearTimeout(adStartTimer);
                 });
 
-                // If creative loads UI but media fails to start within 8s, skip to live stream
                 adStartTimer = setTimeout(finishAd, 8000);
 
                 const w = adContainer.clientWidth || playerWrap.clientWidth || 640;
